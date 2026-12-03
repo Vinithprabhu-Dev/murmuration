@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#2a1233">
+<title>Murmuration</title>
+<meta name="description" content="A starling flock at sunset. Thousands of birds, three simple rules, one cursor to scare them with.">
+<style>
+:root{--ink:#fff3e6;--dim:rgba(255,236,220,.62);--glass:rgba(24,10,30,.42);--line:rgba(255,220,190,.22);--accent:#ffb26b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d0e26;color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.title{position:fixed;left:max(22px,env(safe-area-inset-left));top:max(20px,env(safe-area-inset-top));pointer-events:none;user-select:none}
+.title h1{margin:0;font:300 clamp(22px,4vw,34px)/1 Georgia,"Times New Roman",serif;letter-spacing:.32em;text-transform:uppercase;text-shadow:0 2px 24px rgba(40,10,40,.5)}
+.title p{margin:8px 0 0;font-size:12px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.hint{position:fixed;left:50%;bottom:max(110px,calc(env(safe-area-inset-bottom) + 100px));transform:translateX(-50%);padding:9px 18px;border-radius:99px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:13px;color:var(--ink);letter-spacing:.04em;transition:opacity 1.2s;pointer-events:none;white-space:nowrap}
+.hint.off{opacity:0}
+.panel{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));width:264px;max-width:calc(100vw - 28px);background:var(--glass);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 50px rgba(20,4,30,.4);overflow:hidden;touch-action:auto}
+.panel header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;cursor:pointer;user-select:none;font-size:12px;letter-spacing:.18em;text-transform:uppercase}
+.panel header i{font-style:normal;transition:transform .3s;opacity:.7}
+.panel.closed header i{transform:rotate(180deg)}
+.body{padding:2px 16px 16px;display:grid;gap:13px;max-height:80vh;overflow:auto;transition:max-height .35s,padding .35s,opacity .3s}
+.panel.closed .body{max-height:0;padding-top:0;padding-bottom:0;opacity:0}
+.row label{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:6px}
+.row label b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:none;margin:0;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--p,50%),rgba(255,230,210,.22) var(--p,50%))}
+input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:rgba(255,230,210,.22)}
+input[type=range]::-moz-range-progress{height:3px;background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff3e6;margin-top:-7.5px;box-shadow:0 0 0 4px rgba(255,178,107,.25),0 2px 8px rgba(0,0,0,.4)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff3e6;box-shadow:0 0 0 4px rgba(255,178,107,.25)}
+.seg{display:grid;grid-auto-flow:column;gap:6px}
+button{font:inherit;font-size:12px;letter-spacing:.06em;color:var(--ink);background:rgba(255,230,210,.08);border:1px solid var(--line);border-radius:10px;padding:8px 6px;cursor:pointer;transition:background .2s,border-color .2s}
+button:hover{background:rgba(255,230,210,.16)}
+button.on{background:rgba(255,178,107,.22);border-color:rgba(255,178,107,.7)}
+.stats{position:fixed;left:max(22px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;pointer-events:none;font-variant-numeric:tabular-nums}
+.credit{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;pointer-events:none}
+@media(max-width:560px){.title h1{font-size:19px;letter-spacing:.2em}.title p{display:none}.panel.closed{width:124px}.credit{display:none}.panel{width:236px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Flock of starlings at sunset. Move the pointer to scare them."></canvas>
+<div class="title"><h1>Murmuration</h1><p>a starling flock at dusk</p></div>
+<div class="hint" id="hint">Move through the flock, or touch and drag</div>
+<div class="panel closed" id="panel">
+  <header id="ph"><span>Flock</span><i>&#9650;</i></header>
+  <div class="body">
+    <div class="row"><label>Cohesion <b id="v-coh"></b></label><input type="range" id="coh" min="0" max="2" step="0.01" value="1"></div>
+    <div class="row"><label>Alignment <b id="v-ali"></b></label><input type="range" id="ali" min="0" max="2" step="0.01" value="1"></div>
+    <div class="row"><label>Separation <b id="v-sep"></b></label><input type="range" id="sep" min="0" max="2" step="0.01" value="1"></div>
+    <div class="row"><label>Birds <b id="v-num"></b></label><input type="range" id="num" min="100" max="4000" step="50" value="1500"></div>
+    <div class="row"><label>Speed <b id="v-spd"></b></label><input type="range" id="spd" min="0.4" max="2" step="0.01" value="1"></div>
+    <div class="row"><label>Pointer is a</label>
+      <div class="seg"><button id="m-fal" class="on">Falcon</button><button id="m-lure">Lure</button></div></div>
+    <div class="row"><label>Presets</label>
+      <div class="seg"><button data-p="murmur">Murmur</button><button data-p="drift">Drift</button><button data-p="storm">Storm</button></div></div>
+  </div>
+</div>
+<div class="stats" id="stats"></div>
+<div class="credit">Three rules, no leader</div>
+<script>
+(()=>{
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d",{alpha:false});
+const $=id=>document.getElementById(id);
+const isTouch=matchMedia("(pointer:coarse)").matches;
+const P={coh:1,ali:1,sep:1,spd:1,mode:"falcon"};
+let MAX=4000,N=isTouch?800:1500;
+let W=0,H=0,DPR=1,sky=null,fx=0;
+// bird state
+const X=new Float32Array(MAX),Y=new Float32Array(MAX),VX=new Float32Array(MAX),VY=new Float32Array(MAX),PH=new Float32Array(MAX),SZ=new Float32Array(MAX);
+// spatial grid
+const R=52,R2=R*R,SEP=17,SEP2=SEP*SEP;
+let GW=1,GH=1,head=new Int32Array(1),next=new Int32Array(MAX);
+const mouse={x:-9999,y:-9999,active:false,down:false,last:0};
+
+function buildSky(){
+  const c=document.createElement("canvas");c.width=Math.ceil(W*DPR);c.height=Math.ceil(H*DPR);
+  const g=c.getContext("2d");g.scale(DPR,DPR);
+  const sunX=W*0.64,sunY=H*0.70;
+  let gr=g.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,"#1b0f3a");gr.addColorStop(.25,"#4a1f5e");gr.addColorStop(.5,"#a2395f");
+  gr.addColorStop(.68,"#ee6a4b");gr.addColorStop(.8,"#ffa65c");gr.addColorStop(.9,"#ffd48a");gr.addColorStop(1,"#ffe7b5");
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  // sun glow
+  const sr=Math.max(W,H)*0.55;
+  gr=g.createRadialGradient(sunX,sunY,0,sunX,sunY,sr);
+  gr.addColorStop(0,"rgba(255,244,210,.95)");gr.addColorStop(.04,"rgba(255,226,160,.8)");gr.addColorStop(.16,"rgba(255,170,90,.45)");gr.addColorStop(.5,"rgba(255,110,80,.12)");gr.addColorStop(1,"rgba(255,90,80,0)");
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  g.fillStyle="#fff6dc";g.beginPath();g.arc(sunX,sunY,Math.min(W,H)*0.045,0,7);g.fill();
+  // clouds: soft streaks
+  let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let i=0;i<22;i++){
+    const cy=H*(0.18+rnd()*0.55),cx=rnd()*W,cw=W*(0.15+rnd()*0.35),ch=6+rnd()*18;
+    const warm=cy/H;
+    const col=warm>0.5?"255,150,110":"190,90,140";
+    const rg=g.createRadialGradient(cx,cy,0,cx,cy,cw);
+    rg.addColorStop(0,`rgba(${col},${.22+rnd()*.2})`);rg.addColorStop(1,`rgba(${col},0)`);
+    g.save();g.translate(cx,cy);g.scale(1,ch/cw);g.translate(-cx,-cy);g.fillStyle=rg;g.beginPath();g.arc(cx,cy,cw,0,7);g.fill();g.restore();
+  }
+  // far hills
+  hills(g,H*0.90,H*0.05,"rgba(120,50,70,.55)",3,1.3);
+  hills(g,H*0.94,H*0.04,"rgba(58,22,52,.85)",5,2.1);
+  // treeline
+  const base=H*0.975;g.fillStyle="#150a1a";g.beginPath();g.moveTo(0,H);
+  for(let x=0;x<=W+3;x+=3){
+    const n=Math.sin(x*.011+1)*.5+Math.sin(x*.047)*.35+Math.sin(x*.19+2)*.25;
+    const tree=(Math.sin(x*.9)*.5+.5)*(Math.sin(x*.13)>.1?9:3);
+    g.lineTo(x,base-n*H*0.012-tree);
+  }
+  g.lineTo(W,H);g.closePath();g.fill();
+  sky=c;
+}
+function hills(g,y,amp,col,f,off){
+  g.fillStyle=col;g.beginPath();g.moveTo(0,H);
+  for(let x=0;x<=W+6;x+=6){
+    const t=x/W*Math.PI*2;
+    g.lineTo(x,y-amp*(Math.sin(t*f+off)*.5+Math.sin(t*f*2.3+off*2)*.28+.6));
+  }
+  g.lineTo(W,H);g.closePath();g.fill();
+}
+
+function resize(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,isTouch?1.5:2);
+  cv.width=Math.ceil(W*DPR);cv.height=Math.ceil(H*DPR);
+  GW=Math.ceil(W/R)+1;GH=Math.ceil(H/R)+1;head=new Int32Array(GW*GH);
+  buildSky();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.drawImage(sky,0,0,W,H);
+}
+function spawn(i){
+  const a=Math.random()*6.283,r=Math.random()*Math.min(W,H)*0.22;
+  X[i]=W*0.5+Math.cos(a)*r;Y[i]=H*0.4+Math.sin(a)*r*0.7;
+  const b=Math.random()*6.283;VX[i]=Math.cos(b)*2;VY[i]=Math.sin(b)*2;
+  PH[i]=Math.random()*6.283;SZ[i]=0.75+Math.random()*0.5;
+}
+resize();for(let i=0;i<MAX;i++)spawn(i);
+addEventListener("resize",resize);
+
+// pointer
+function pm(e){mouse.x=e.clientX;mouse.y=e.clientY;mouse.active=true;mouse.last=performance.now();hideHint()}
+cv.addEventListener("pointermove",pm);
+cv.addEventListener("pointerdown",e=>{pm(e);mouse.down=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+const up=e=>{mouse.down=false;if(e.pointerType==="touch")mouse.active=false};
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+cv.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch")mouse.active=false});
+let hintOff=false;function hideHint(){if(!hintOff){hintOff=true;$("hint").classList.add("off")}}
+setTimeout(hideHint,9000);
+
+// ui
+const sl=[["coh","v-coh","coh"],["ali","v-ali","ali"],["sep","v-sep","sep"],["spd","v-spd","spd"]];
+function paint(el){el.style.setProperty("--p",((el.value-el.min)/(el.max-el.min)*100)+"%")}
+function sync(){
+  for(const [id,vid,k] of sl){const el=$(id);el.value=P[k];paint(el);$(vid).textContent=(+P[k]).toFixed(2)}
+  $("num").value=N;paint($("num"));$("v-num").textContent=N;
+}
+for(const [id,vid,k] of sl)$(id).addEventListener("input",e=>{P[k]=+e.target.value;$(vid).textContent=(+P[k]).toFixed(2);paint(e.target)});
+$("num").addEventListener("input",e=>{const o=N;N=+e.target.value;$("v-num").textContent=N;paint(e.target);for(let i=o;i<N;i++)spawnNear(i);auto.lock=true});
+function spawnNear(i){const j=(Math.random()*Math.max(1,i))|0;X[i]=X[j]+(Math.random()-.5)*20;Y[i]=Y[j]+(Math.random()-.5)*20;VX[i]=VX[j];VY[i]=VY[j];PH[i]=Math.random()*6.283;SZ[i]=0.75+Math.random()*0.5}
+$("ph").addEventListener("click",()=>$("panel").classList.toggle("closed"));
+function setMode(m){P.mode=m;$("m-fal").classList.toggle("on",m==="falcon");$("m-lure").classList.toggle("on",m==="lure")}
+$("m-fal").onclick=()=>setMode("falcon");$("m-lure").onclick=()=>setMode("lure");
+const PRE={murmur:{coh:1.1,ali:1.15,sep:.9,spd:1},drift:{coh:.5,ali:1.6,sep:1.2,spd:.6},storm:{coh:1.7,ali:.5,sep:.35,spd:1.7}};
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{Object.assign(P,PRE[b.dataset.p]);sync()});
+sync();
+
+// simulation
+const auto={lock:false,t:0};
+let tgx=0,tgy=0;
+const MAXS=3.1,MINS=1.5;
+function step(dt){
+  const k=dt*60;
+  auto.t+=dt;
+  // roaming attractor keeps the flock sweeping when untouched
+  const t=auto.t*0.22;
+  tgx=W*(0.5+0.36*Math.sin(t*1.0+Math.sin(t*0.37)*1.7));
+  tgy=H*(0.40+0.2*Math.sin(t*1.31+1.2));
+  // grid
+  head.fill(-1);
+  for(let i=0;i<N;i++){
+    let cx=(X[i]/R)|0,cy=(Y[i]/R)|0;
+    cx=cx<0?0:cx>=GW?GW-1:cx;cy=cy<0?0:cy>=GH?GH-1:cy;
+    const c=cy*GW+cx;next[i]=head[c];head[c]=i;
+  }
+  const wc=P.coh*0.0011,wa=P.ali*0.06,ws=P.sep*0.5,sp=P.spd;
+  const maxS=MAXS*sp,minS=MINS*sp;
+  const mx=mouse.x,my=mouse.y,ma=mouse.active,mr=isTouch?150:130,mr2=mr*mr;
+  const lure=P.mode==="lure";
+  for(let i=0;i<N;i++){
+    const xi=X[i],yi=Y[i];
+    let cx=(xi/R)|0,cy=(yi/R)|0;
+    cx=cx<0?0:cx>=GW?GW-1:cx;cy=cy<0?0:cy>=GH?GH-1:cy;
+    let n=0,ax=0,ay=0,px=0,py=0,sx=0,sy=0;
+    for(let gy=cy-1;gy<=cy+1;gy++){
+      if(gy<0||gy>=GH)continue;
+      for(let gx=cx-1;gx<=cx+1;gx++){
+        if(gx<0||gx>=GW)continue;
+        let j=head[gy*GW+gx];
+        while(j!==-1){
+          if(j!==i){
+            const dx=X[j]-xi,dy=Y[j]-yi,d2=dx*dx+dy*dy;
+            if(d2<R2&&n<9){
+              n++;ax+=VX[j];ay+=VY[j];px+=dx;py+=dy;
+              if(d2<SEP2&&d2>0.01){const d=Math.sqrt(d2),f=(1-d/SEP)/d;sx-=dx*f;sy-=dy*f}
+            }
+          }
+          j=next[j];
+        }
+      }
+    }
+    let vx=VX[i],vy=VY[i];
+    if(n>0){
+      const inv=1/n;
+      vx+=(ax*inv-vx)*wa*k+px*inv*wc*k+sx*ws*k;
+      vy+=(ay*inv-vy)*wa*k+py*inv*wc*k+sy*ws*k;
+    }
+    // gentle pull to the roaming point and to the middle of the sky
+    vx+=(tgx-xi)*0.000045*k;vy+=(tgy-yi)*0.000045*k;
+    // keep inside the sky, bank away from edges and the treeline
+    const m=90,ty=H*0.86;
+    if(xi<m)vx+=(m-xi)*0.0016*k;else if(xi>W-m)vx-=(xi-(W-m))*0.0016*k;
+    if(yi<m)vy+=(m-yi)*0.0016*k;else if(yi>ty-m*0.5)vy-=(yi-(ty-m*0.5))*0.0022*k;
+    // pointer
+    if(ma){
+      const dx=xi-mx,dy=yi-my,d2=dx*dx+dy*dy;
+      if(d2<mr2*(mouse.down?2.2:1)){
+        const d=Math.sqrt(d2)+0.5,f=(1-d/(mr*(mouse.down?1.48:1)))*(mouse.down?1.1:0.7);
+        if(f>0){const s=(lure?-1:1)*f*0.55*k/d;vx+=dx*s*3;vy+=dy*s*3;}
+      }
+    }
+    // speed clamp
+    let s2=vx*vx+vy*vy,s=Math.sqrt(s2)||0.001;
+    if(s>maxS){vx*=maxS/s}else if(s<minS){vx*=minS/s;vy*=minS/s}
+    VX[i]=vx;VY[i]=vy;
+  }
+  for(let i=0;i<N;i++){X[i]+=VX[i]*k;Y[i]+=VY[i]*k;PH[i]+=dt*(11+Math.hypot(VX[i],VY[i])*2.2)}
+}
+
+function draw(){
+  // motion trails: re-lay sky at partial alpha
+  ctx.globalAlpha=0.5;ctx.drawImage(sky,0,0,W,H);ctx.globalAlpha=1;
+  ctx.fillStyle="rgba(14,6,20,.92)";
+  ctx.beginPath();
+  const bs=isTouch?1.15:1;
+  for(let i=0;i<N;i++){
+    const vx=VX[i],vy=VY[i],sp=Math.hypot(vx,vy)||1,ux=vx/sp,uy=vy/sp;
+    const x=X[i],y=Y[i];
+    // depth: birds higher in the sky are slightly smaller
+    const sc=SZ[i]*bs*(0.8+0.5*(y/H));
+    const L=4.4*sc,Wd=3*sc*(0.35+0.65*Math.abs(Math.sin(PH[i])));
+    const nx=-uy,ny=ux;
+    // body tip, then two wing tips flapping about the body
+    ctx.moveTo(x+ux*L,y+uy*L);
+    ctx.lineTo(x-ux*L*0.55+nx*Wd,y-uy*L*0.55+ny*Wd);
+    ctx.lineTo(x-ux*L*0.15,y-uy*L*0.15);
+    ctx.lineTo(x-ux*L*0.55-nx*Wd,y-uy*L*0.55-ny*Wd);
+    ctx.closePath();
+  }
+  ctx.fill();
+  if(mouse.active){
+    const r=(isTouch?150:130)*(mouse.down?1.48:1);
+    const g=ctx.createRadialGradient(mouse.x,mouse.y,0,mouse.x,mouse.y,r);
+    g.addColorStop(0,P.mode==="lure"?"rgba(255,240,200,.18)":"rgba(40,10,40,.0)");
+    g.addColorStop(.7,"rgba(255,220,180,.04)");g.addColorStop(1,"rgba(255,220,180,0)");
+    ctx.fillStyle=g;ctx.fillRect(mouse.x-r,mouse.y-r,r*2,r*2);
+    ctx.strokeStyle="rgba(255,235,210,.35)";ctx.lineWidth=1;ctx.beginPath();ctx.arc(mouse.x,mouse.y,5+(mouse.down?3:0),0,7);ctx.stroke();
+  }
+}
+
+// loop with adaptive bird count
+let last=performance.now(),acc=0,frames=0,fpsT=last,fps=60,slow=0,fast=0;
+function loop(now){
+  let dt=(now-last)/1000;last=now;
+  if(dt>0.1)dt=0.1;
+  step(Math.min(dt,1/30));draw();
+  frames++;
+  if(now-fpsT>700){
+    fps=frames*1000/(now-fpsT);frames=0;fpsT=now;
+    if(!auto.lock){
+      if(fps<40&&N>300){N=Math.max(300,(N*0.82)|0);slow++}
+      else if(fps>57&&N<(isTouch?1400:2400)&&slow<3&&++fast>6){N+=100;for(let i=N-100;i<N;i++)spawnNear(i);fast=0}
+      $("num").value=N;paint($("num"));$("v-num").textContent=N;
+    }
+    $("stats").textContent=N+" birds \u00b7 "+Math.round(fps)+" fps";
+  }
+  requestAnimationFrame(loop);
+}
+// ?still=ms renders a fixed number of seconds for previews
+const q=new URLSearchParams(location.search);
+if(q.has("still")){
+  const secs=+q.get("still")||6;
+  const run=()=>{for(let i=0;i<secs*60;i++){step(1/60);if(i>secs*60-30)draw()}
+    if(q.has("pointer")){mouse.active=true;mouse.x=W*.5;mouse.y=H*.45;for(let i=0;i<40;i++){step(1/60);draw()}}
+    $("hint").classList.add("off")};
+  setTimeout(run,300);let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(run,50)});
+}else requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
